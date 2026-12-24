@@ -23,6 +23,7 @@ import os
 import re
 import tempfile
 import time
+from importlib.metadata import version
 from pathlib import Path
 from typing import IO, Annotated, Any, Literal
 from urllib.parse import urljoin, urlsplit
@@ -363,7 +364,7 @@ async def _align(ctx: Context, *, audio_url: str | None, audio_path: str | None,
 def build(local: bool) -> MCPServer:
     """The server: `local` (stdio) also takes files on this machine and writes results to them."""
     mcp = MCPServer("olign", title="Olign speech recognition and forced alignment", instructions=INSTRUCTIONS,
-                    website_url="https://dashboard.olewave.com")
+                    website_url="https://dashboard.olewave.com", version=version("olign-mcp"))
     align_ann = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
                                 open_world_hint=True)
     get_ann = ToolAnnotations(read_only_hint=True, open_world_hint=False)
