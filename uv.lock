@@ -356,9 +356,10 @@ wheels = [
 
 [[package]]
 name = "olign-mcp"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "mcp" },
 ]
 
@@ -368,7 +369,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcp", specifier = ">=2.3,<3" }]
+requires-dist = [
+    { name = "cryptography", specifier = ">=43" },
+    { name = "mcp", specifier = ">=2.3,<3" },
+]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]

@@ -202,3 +202,77 @@ def test_out_path(gw, clip, tmp_path):
     dest = tmp_path / "job.json"
     out = ok(call("align", {"audio_path": clip, "timestamps": "phone", "detail": "summary", "out_path": str(dest)}))
     assert out["saved_to"] == str(dest) and json.loads(dest.read_text())["result"] == RESULT
+
+
+def test_chat_app_signin(gw, monkeypatch):
+    """The OAuth sign-in a chat app goes through, end to end, then the token on a tool call."""
+    import base64
+    import hashlib
+    from urllib.parse import parse_qs, urlsplit
+
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setenv("OLIGN_MCP_OAUTH_SECRET", Fernet.generate_key().decode())
+    app = server.http_app()
+    issuer = "https://api.olewave.com/olign/mcp/oauth"
+    back = "https://claude.ai/api/mcp/auth_callback"
+    verifier = "v" * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+           "params": {"name": "get_alignment", "arguments": {"job_id": "00000000000000aa", "wait_s": 0}}}
+    mcp_headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+
+    def tool_text(r) -> str:
+        body = r.text.split("data: ", 1)[-1] if "data: " in r.text else r.text
+        return json.loads(body)["result"]["content"][0]["text"]
+
+    async def go():
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="https://api.olewave.com") as c:
+            prm = (await c.get("/.well-known/oauth-protected-resource/olign/mcp")).json()
+            assert prm["authorization_servers"] == [issuer]
+            meta = (await c.get("/.well-known/oauth-authorization-server/olign/mcp/oauth")).json()
+            assert meta["issuer"] == issuer and meta["authorization_endpoint"] == issuer + "/authorize"
+            assert meta["authorization_response_iss_parameter_supported"] is True
+
+            r = await c.post("/olign/mcp", json=rpc, headers=mcp_headers)  # no token: start the sign-in
+            assert r.status_code == 401 and "resource_metadata" in r.headers["www-authenticate"]
+
+            r = await c.post("/olign/mcp/oauth/register", json={"redirect_uris": ["https://evil.example/cb"]})
+            assert r.status_code == 400 and r.json()["error"] == "invalid_redirect_uri"
+            reg = (await c.post("/olign/mcp/oauth/register", json={
+                "redirect_uris": [back], "client_name": "Claude", "token_endpoint_auth_method": "none"})).json()
+
+            r = await c.get("/olign/mcp/oauth/authorize", params={
+                "response_type": "code", "client_id": reg["client_id"], "redirect_uri": back, "state": "s1",
+                "code_challenge": challenge, "code_challenge_method": "S256"})
+            assert r.status_code == 302
+            signin = r.headers["location"]
+            assert signin.startswith(issuer + "/signin?r=")
+            r_token = parse_qs(urlsplit(signin).query)["r"][0]
+            page = await c.get(signin)
+            assert page.status_code == 200 and "Claude" in page.text and "claude.ai" in page.text
+
+            bad = await c.post("/olign/mcp/oauth/signin", data={"r": r_token, "key": "gvk_wrong"})
+            assert bad.status_code == 400 and "did not accept" in bad.text
+            r = await c.post("/olign/mcp/oauth/signin", data={"r": r_token, "key": KEY})
+            assert r.status_code == 302
+            q = parse_qs(urlsplit(r.headers["location"]).query)
+            assert r.headers["location"].startswith(back) and q["state"] == ["s1"] and q["iss"] == [issuer]
+
+            form = {"grant_type": "authorization_code", "code": q["code"][0], "redirect_uri": back,
+                    "client_id": reg["client_id"], "code_verifier": verifier}
+            tok = (await c.post("/olign/mcp/oauth/token", data=form)).json()
+            assert KEY not in tok["access_token"] and tok["token_type"] == "Bearer"
+            again = await c.post("/olign/mcp/oauth/token", data=form)
+            assert again.status_code == 400 and again.json()["error"] == "invalid_grant"
+
+            # the token reaches the gateway as the key: a good key gets 404 for an unknown job, a bad one 401
+            for bearer in (tok["access_token"], KEY):
+                r = await c.post("/olign/mcp", json=rpc, headers={**mcp_headers, "Authorization": f"Bearer {bearer}"})
+                assert r.status_code == 200 and "olign API 404" in tool_text(r)
+            stale = Fernet(Fernet.generate_key()).encrypt(b'{"t": "access"}').decode()
+            r = await c.post("/olign/mcp", json=rpc, headers={**mcp_headers, "Authorization": f"Bearer {stale}"})
+            assert r.status_code == 401  # signed with another secret: sign in again
+
+    asyncio.run(go())

@@ -3,9 +3,8 @@
 An MCP server for **olign**, Olewave's speech recognition and forced alignment API
 for English. It lets an AI agent transcribe a recording and time every word and phone,
 or time a transcript it already has. It works with the Claude API,
-Claude Code, Claude Desktop (local mode), the OpenAI Responses API, Codex,
+Claude Code, claude.ai, Claude Desktop, ChatGPT, the OpenAI Responses API, Codex,
 LiveKit Agents, and any other client that speaks the Model Context Protocol.
-claude.ai and ChatGPT need an OAuth sign-in, which it does not offer yet.
 
 LiveKit voice agents can also time what the *user* says in a call, turn by
 turn, with [livekit-plugins-olign](https://github.com/olewave/livekit-plugins-olign).
@@ -36,6 +35,11 @@ on top of v1:
 - **No double billing.** The same audio, transcript and options from the same
   key within 24 hours returns the first job (`"reused": true`), unless that
   job failed.
+- **A sign-in for the chat apps.** claude.ai and ChatGPT add a remote server
+  only through OAuth. Its sign-in page asks for the caller's olign API key and
+  checks it for free. The token the app gets is that key sealed with the
+  server's secret, so the server still stores no keys. Deleting the key in the
+  dashboard ends the token.
 - **A free key check before any download.** A bad key is refused before the
   server fetches anything.
 - **Replies that fit.** A reply over 60,000 characters (about 15,000 tokens)
@@ -87,8 +91,10 @@ mcp_servers=[mcp.MCPServerHTTP("https://api.olewave.com/olign/mcp",
 
 LiveKit's default tool-call timeout is 5 s, shorter than `align` waits.
 
-claude.ai and ChatGPT add remote servers through an OAuth sign-in, which this
-server does not offer yet. In Claude Desktop, run the local server below.
+In claude.ai, Claude Desktop and ChatGPT, add a custom connector with the URL
+`https://api.olewave.com/olign/mcp` and no client id. The app opens an Olign
+page, where you paste your API key once. Claude Code can sign in the same way,
+when you add the URL without a header.
 
 ### Local: files on your own machine
 
@@ -114,6 +120,9 @@ Any other client runs the same command, `uvx olign-mcp --stdio`, with
 | `OLIGN_MCP_ALLOWED_HOSTS` | `api.olewave.com,localhost:*,127.0.0.1:*` | `Host` values accepted (DNS-rebinding protection); any other gets `421`. |
 | `OLIGN_MCP_ALLOWED_ORIGINS` | none | Browser origins accepted, for a browser-based client. |
 | `OLIGN_MCP_MAX_REPLY_CHARS` | `60000` | The largest reply before it falls back to a summary. |
+| `OLIGN_MCP_OAUTH_SECRET` | none | A Fernet key. Set it to offer the chat apps' sign-in. Changing it signs everyone out. |
+| `OLIGN_MCP_PUBLIC_URL` | `https://api.olewave.com` | The public origin, for the sign-in's issuer and resource URLs. |
+| `OLIGN_MCP_OAUTH_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com` | The https hosts an app may return to after sign-in, besides loopback. |
 
 ## Develop
 
@@ -142,6 +151,7 @@ docker run -p 8000:8000 -v olign-mcp-cache:/cache \
 
 ```
 src/olign_mcp/server.py   the two tools, the key pass-through, the URL guard, the 24 h copy
+src/olign_mcp/oauth.py    the chat apps' sign-in: OAuth 2.1, the token is the key sealed
 tests/test_server.py      the tools against a fake v1 gateway
 Dockerfile, requirements.lock
 server.json               the MCP Registry entry, com.olewave/olign

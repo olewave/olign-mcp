@@ -6,9 +6,10 @@ agent needs on top of it: a bounded wait, a copy of each finished result (v1
 deletes a result once it has been fetched), a guard against paying twice for
 the same upload, and replies small enough for a model's context.
 
-It checks no keys and bills nothing. The caller's olign API key arrives as
-`Authorization: Bearer <key>` (or OLIGN_KEY in local mode) and goes to v1 as
-X-API-Key, so the gateway decides and bills, exactly as for a direct call.
+It bills nothing. The caller's olign API key arrives as `Authorization: Bearer <key>`
+(or OLIGN_KEY in local mode) and goes to v1 as X-API-Key, so the gateway decides and
+bills, exactly as for a direct call. With OLIGN_MCP_OAUTH_SECRET set, the chat apps can
+also sign in instead (oauth.py), and their token carries the key.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx2 as httpx
 from mcp.server import MCPServer
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
@@ -37,6 +40,8 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+from olign_mcp import oauth
 
 API = os.environ.get("OLIGN_API_BASE", "https://api.olewave.com/olign/v1").rstrip("/")
 CACHE = Path(os.environ.get("OLIGN_MCP_CACHE") or Path(tempfile.gettempdir()) / "olign-mcp")
@@ -115,6 +120,8 @@ def _key(ctx: Context) -> str:
     headers = ctx.headers
     if headers is None:  # stdio: the local user's own key
         key = os.environ.get("OLIGN_KEY", "")
+    elif (token := get_access_token()) and token.claims:  # checked by the SDK: a sign-in token or a key
+        key = token.claims["olign_key"]
     else:  # never fall back to the server's environment for a remote caller
         scheme, _, key = headers.get("authorization", "").partition(" ")
         key = key if scheme.lower() == "bearer" else ""
@@ -361,10 +368,15 @@ async def _align(ctx: Context, *, audio_url: str | None, audio_path: str | None,
     return out
 
 
-def build(local: bool) -> MCPServer:
-    """The server: `local` (stdio) also takes files on this machine and writes results to them."""
+def build(local: bool, signin: oauth.Provider | None = None, resource: str = "") -> MCPServer:
+    """The server: `local` (stdio) also takes files on this machine and writes results to them.
+    With `signin`, every MCP request needs a bearer token, and one without gets the 401 that
+    starts a chat app's sign-in."""
+    auth = signin and AuthSettings(issuer_url=signin.issuer, resource_server_url=resource,
+                                   validate_token_resource=False)  # the token is ours: only we can open it
     mcp = MCPServer("olign", title="Olign speech recognition and forced alignment", instructions=INSTRUCTIONS,
-                    website_url="https://dashboard.olewave.com", version=version("olign-mcp"))
+                    website_url="https://dashboard.olewave.com", version=version("olign-mcp"),
+                    token_verifier=signin, auth=auth or None)
     align_ann = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
                                 open_world_hint=True)
     get_ann = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -420,16 +432,21 @@ def build(local: bool) -> MCPServer:
 
 
 def http_app():
-    """The remote server: Streamable HTTP at OLIGN_MCP_PATH, plus /healthz."""
-    mcp = build(local=False)
+    """The remote server: Streamable HTTP at OLIGN_MCP_PATH, plus /healthz, and the sign-in for
+    the chat apps when OLIGN_MCP_OAUTH_SECRET is set."""
+    path = os.environ.get("OLIGN_MCP_PATH", "/olign/mcp")
+    resource = os.environ.get("OLIGN_MCP_PUBLIC_URL", "https://api.olewave.com").rstrip("/") + path
+    secret = os.environ.get("OLIGN_MCP_OAUTH_SECRET", "").strip()
+    signin = secret and oauth.Provider(secret, resource + "/oauth", CACHE / "oauth", _check_key) or None
+    mcp = build(local=False, signin=signin, resource=resource)
 
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
     hosts = os.environ.get("OLIGN_MCP_ALLOWED_HOSTS", "api.olewave.com,localhost:*,127.0.0.1:*")
-    return mcp.streamable_http_app(
-        streamable_http_path=os.environ.get("OLIGN_MCP_PATH", "/olign/mcp"),
+    app = mcp.streamable_http_app(
+        streamable_http_path=path,
         stateless_http=True,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
@@ -438,6 +455,9 @@ def http_app():
                              if o.strip()],
         ),
     )
+    if signin:
+        app.router.routes.extend(signin.routes())
+    return app
 
 
 def main() -> None:
