@@ -1,0 +1,29 @@
+[project]
+name = "olign-mcp"
+version = "0.1.0"
+description = "Olign as MCP tools: speech recognition and forced alignment, with word and phone timestamps for English speech"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Olewave, LLC", email = "info@olewave.com" }]
+keywords = ["mcp", "speech recognition", "forced alignment", "word timestamps", "speech", "agents"]
+dependencies = ["mcp>=2.3,<3"]
+
+[project.urls]
+Homepage = "https://olewave.com"
+Source = "https://github.com/olewave/olign-mcp"
+
+[project.scripts]
+olign-mcp = "olign_mcp.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+# this package's tests only
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

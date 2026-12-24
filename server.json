@@ -1,0 +1,51 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.olewave/olign",
+  "title": "Olign",
+  "description": "Word and phone timestamps for English speech: transcribe and align, or align your own transcript",
+  "version": "0.1.0",
+  "websiteUrl": "https://olewave.com",
+  "repository": {
+    "url": "https://github.com/olewave/olign-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.olewave.com/olign/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer and your Olign API key, from Profile > API keys at https://dashboard.olewave.com",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "olign-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--stdio"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "OLIGN_KEY",
+          "description": "Your Olign API key, from Profile > API keys at https://dashboard.olewave.com",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

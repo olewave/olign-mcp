@@ -1,0 +1,58 @@
+# Publish olign-mcp to PyPI when a v* tag reaches GitHub.
+# PyPI trusts this workflow (trusted publishing), so no token is stored anywhere.
+# The MCP Registry entry (server.json) is published by hand with mcp-publisher.
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches the package and server.json
+        run: |
+          python - <<'EOF'
+          import json, os, tomllib
+          tag = os.environ["GITHUB_REF_NAME"]
+          server = json.load(open("server.json"))
+          found = {"pyproject.toml": tomllib.load(open("pyproject.toml", "rb"))["project"]["version"],
+                   "server.json": server["version"],
+                   "server.json packages": server["packages"][0]["version"]}
+          wrong = {k: v for k, v in found.items() if f"v{v}" != tag}
+          assert not wrong, f"tag {tag}, but {wrong}"
+          EOF
+      - name: Tests
+        run: |
+          # requirements.lock carries hashes, so pip checks hashes for everything in that call
+          python -m pip install -r requirements.lock
+          python -m pip install --no-deps -e .
+          python -m pip install pytest
+          python -m pytest -q
+      - name: Build
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
