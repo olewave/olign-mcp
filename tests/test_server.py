@@ -276,3 +276,15 @@ def test_chat_app_signin(gw, monkeypatch):
             assert r.status_code == 401  # signed with another secret: sign in again
 
     asyncio.run(go())
+
+
+def test_old_results_go_for_every_key(gw):
+    """A result older than 24 h is deleted even if its own key never calls again."""
+    import os
+    other = server.CACHE / ("0" * 32)
+    other.mkdir(parents=True)
+    old, new = other / "old.json", other / "new.json"
+    old.write_text("{}"); new.write_text("{}")
+    os.utime(old, (server.time.time() - server.KEEP_S - 60,) * 2)
+    server._dir(KEY)
+    assert not old.exists() and new.exists()

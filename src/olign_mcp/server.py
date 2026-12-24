@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import ipaddress
 import json
@@ -197,11 +198,14 @@ async def _fetch(url: str, cap: int, what: str, into: IO[bytes]) -> str:
 
 def _dir(key: str) -> Path:
     """This key's own cache directory, so one caller never sees another's jobs."""
+    # Every key's files, so a key that stops calling loses its results after 24 h too.
+    # ponytail: one scan per call; a timed sweep if the cache grows to many thousand files.
+    for f in CACHE.glob("*/*.json"):
+        with contextlib.suppress(FileNotFoundError):
+            if time.time() - f.stat().st_mtime > KEEP_S:
+                f.unlink()
     d = CACHE / hashlib.sha256(key.encode()).hexdigest()[:32]
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for f in d.iterdir():
-        if time.time() - f.stat().st_mtime > KEEP_S:
-            f.unlink(missing_ok=True)
     return d
 
 
