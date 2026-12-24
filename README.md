@@ -3,8 +3,9 @@
 An MCP server for **olign**, Olewave's speech recognition and forced alignment API
 for English. It lets an AI agent transcribe a recording and time every word and phone,
 or time a transcript it already has. It works with the Claude API,
-Claude Code, claude.ai, the OpenAI Responses API, Codex, LiveKit Agents, and
-any other client that speaks the Model Context Protocol.
+Claude Code, Claude Desktop (local mode), the OpenAI Responses API, Codex,
+LiveKit Agents, and any other client that speaks the Model Context Protocol.
+claude.ai and ChatGPT need an OAuth sign-in, which it does not offer yet.
 
 LiveKit voice agents can also time what the *user* says in a call, turn by
 turn, with [livekit-plugins-olign](https://github.com/olewave/livekit-plugins-olign).

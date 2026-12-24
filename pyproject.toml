@@ -1,6 +1,6 @@
 [project]
 name = "olign-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Olign as MCP tools: speech recognition and forced alignment, with word and phone timestamps for English speech"
 readme = "README.md"
 requires-python = ">=3.11"
