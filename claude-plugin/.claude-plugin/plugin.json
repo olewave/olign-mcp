@@ -1,0 +1,29 @@
+{
+  "name": "olign",
+  "displayName": "Olign",
+  "version": "1.0.0",
+  "description": "Word and phone timestamps for English speech. Claude sends a recording, with or without its transcript, to Olewave's Olign API and gets back when each word starts and ends, a confidence score for each time, the pauses and the phrases.",
+  "author": {
+    "name": "Olewave, LLC",
+    "email": "info@olewave.com",
+    "url": "https://www.olewave.com"
+  },
+  "homepage": "https://developers.olewave.com/docs/mcp/",
+  "repository": "https://github.com/olewave/olign-mcp",
+  "license": "Apache-2.0",
+  "keywords": [
+    "speech",
+    "forced-alignment",
+    "timestamps",
+    "transcription",
+    "subtitles",
+    "captions",
+    "phonetics",
+    "audio"
+  ],
+  "icon": "./logo.png",
+  "documentationUrl": "https://developers.olewave.com/docs/mcp/",
+  "supportUrl": "https://developers.olewave.com/help/contact/",
+  "privacyPolicyUrl": "https://developers.olewave.com/help/privacy/",
+  "termsOfServiceUrl": "https://www.olewave.com/en/olign/terms"
+}

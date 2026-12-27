@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "olign": {
+      "type": "http",
+      "url": "https://api.olewave.com/olign/mcp"
+    }
+  }
+}
