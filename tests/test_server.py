@@ -105,6 +105,8 @@ def test_tool_schemas():
     assert {"audio_path", "out_path"} <= set(local["align"].input_schema["properties"])
     assert remote["get_alignment"].annotations.read_only_hint is True
     assert remote["align"].annotations.read_only_hint is False
+    assert {n: (t.title, t.annotations.title) for n, t in remote.items()} == {
+        "align": ("Align a recording",) * 2, "get_alignment": ("Fetch an alignment",) * 2}
     assert remote["align"].input_schema["properties"]["language"]["enum"] == ["en", "es", "ja"]
 
 
@@ -249,12 +251,17 @@ def test_chat_app_signin(gw, monkeypatch):
             meta = (await c.get("/.well-known/oauth-authorization-server/olign/mcp/oauth")).json()
             assert meta["issuer"] == issuer and meta["authorization_endpoint"] == issuer + "/authorize"
             assert meta["authorization_response_iss_parameter_supported"] is True
+            assert meta["grant_types_supported"] == ["authorization_code"]
+            assert "none" in meta["token_endpoint_auth_methods_supported"]
 
             r = await c.post("/olign/mcp", json=rpc, headers=mcp_headers)  # no token: start the sign-in
             assert r.status_code == 401 and "resource_metadata" in r.headers["www-authenticate"]
 
             r = await c.post("/olign/mcp/oauth/register", json={"redirect_uris": ["https://evil.example/cb"]})
             assert r.status_code == 400 and r.json()["error"] == "invalid_redirect_uri"
+            for asked in ({"grant_types": ["authorization_code", "refresh_token"]}, {}):  # explicit, SDK default
+                r = await c.post("/olign/mcp/oauth/register", json={"redirect_uris": [back], **asked})
+                assert r.status_code == 201 and r.json()["grant_types"] == ["authorization_code"]
             reg = (await c.post("/olign/mcp/oauth/register", json={
                 "redirect_uris": [back], "client_name": "Claude", "token_endpoint_auth_method": "none"})).json()
 

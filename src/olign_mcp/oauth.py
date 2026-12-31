@@ -82,6 +82,9 @@ class Provider:
         for uri in client_info.redirect_uris or []:
             if not _redirect_ok(str(uri)):
                 raise RegistrationError("invalid_redirect_uri", f"redirect_uri not allowed here: {uri}")
+        # No refresh tokens are issued, so a client that asks for that grant (or takes the SDK's default)
+        # still registers, without it. The SDK returns this same object, so the reply says so too.
+        client_info.grant_types = [g for g in client_info.grant_types if g != "refresh_token"]
         p = self._client_file(client_info.client_id or "")
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(client_info.model_dump_json())
@@ -174,6 +177,8 @@ class Provider:
         options = ClientRegistrationOptions(enabled=True)
         metadata = build_metadata(issuer, None, options, RevocationOptions())
         metadata.authorization_response_iss_parameter_supported = True  # the redirect carries iss
+        metadata.grant_types_supported = ["authorization_code"]  # no refresh tokens (see exchange_authorization_code)
+        metadata.token_endpoint_auth_methods_supported = ["client_secret_post", "client_secret_basic", "none"]
         discovery = cors_middleware(MetadataHandler(metadata).handle, ["GET", "OPTIONS"])
         out = [Route(f"/.well-known/oauth-authorization-server{path}", discovery, methods=["GET", "OPTIONS"]),
                Route(f"{path}/.well-known/oauth-authorization-server", discovery, methods=["GET", "OPTIONS"]),

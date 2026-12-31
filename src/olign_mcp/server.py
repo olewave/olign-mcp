@@ -413,9 +413,9 @@ def build(local: bool, signin: oauth.Provider | None = None, resource: str = "")
     mcp = MCPServer("olign", title="Olign speech recognition and forced alignment", instructions=INSTRUCTIONS,
                     website_url="https://dashboard.olewave.com", version=version("olign-mcp"),
                     token_verifier=signin, auth=auth or None)
-    align_ann = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
-                                open_world_hint=True)
-    get_ann = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+    align_ann = ToolAnnotations(title="Align a recording", read_only_hint=False, destructive_hint=False,
+                                idempotent_hint=False, open_world_hint=True)
+    get_ann = ToolAnnotations(title="Fetch an alignment", read_only_hint=True, open_world_hint=False)
     if local:
         async def align(ctx: Context,
                         audio_path: Annotated[str | None, Field(description=(
