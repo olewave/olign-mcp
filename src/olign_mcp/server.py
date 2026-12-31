@@ -41,7 +41,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
 from olign_mcp import oauth
 
@@ -415,7 +415,8 @@ def build(local: bool, signin: oauth.Provider | None = None, resource: str = "")
                     token_verifier=signin, auth=auth or None)
     align_ann = ToolAnnotations(title="Align a recording", read_only_hint=False, destructive_hint=False,
                                 idempotent_hint=False, open_world_hint=True)
-    get_ann = ToolAnnotations(title="Fetch an alignment", read_only_hint=True, open_world_hint=False)
+    get_ann = ToolAnnotations(title="Fetch an alignment", read_only_hint=True, destructive_hint=False,
+                               open_world_hint=False)
     if local:
         async def align(ctx: Context,
                         audio_path: Annotated[str | None, Field(description=(
@@ -481,6 +482,13 @@ def http_app():
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
+
+    challenge = os.environ.get("OPENAI_APPS_CHALLENGE", "").strip()
+
+    @mcp.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
+    async def openai_apps_challenge(request: Request) -> PlainTextResponse:
+        """OpenAI's domain check for the ChatGPT app directory: the token alone, as plain text."""
+        return PlainTextResponse(challenge) if challenge else PlainTextResponse("not found", status_code=404)
 
     hosts = os.environ.get("OLIGN_MCP_ALLOWED_HOSTS", "api.olewave.com,localhost:*,127.0.0.1:*")
     app = mcp.streamable_http_app(

@@ -107,6 +107,9 @@ def test_tool_schemas():
     assert remote["align"].annotations.read_only_hint is False
     assert {n: (t.title, t.annotations.title) for n, t in remote.items()} == {
         "align": ("Align a recording",) * 2, "get_alignment": ("Fetch an alignment",) * 2}
+    for t in remote.values():  # OpenAI's review wants all three set, true or false, on every tool
+        a = t.annotations
+        assert all(isinstance(v, bool) for v in (a.read_only_hint, a.destructive_hint, a.open_world_hint)), t.name
     assert remote["align"].input_schema["properties"]["language"]["enum"] == ["en", "es", "ja"]
 
 
@@ -313,3 +316,15 @@ def test_old_results_go_for_every_key(gw):
     os.utime(nearly, (server.time.time() - server.KEEP_S + server.SWEEP_S - 60,) * 2)
     server._dir(KEY)
     assert not old.exists() and not nearly.exists() and new.exists()
+
+
+def test_openai_apps_challenge(monkeypatch):
+    """The domain check answers with the bare token as text/plain, and 404 when none is set."""
+    async def get(token):
+        monkeypatch.setenv("OPENAI_APPS_CHALLENGE", token)
+        app = server.http_app()
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://api.olewave.com") as c:
+            return await c.get("/.well-known/openai-apps-challenge")
+    r = asyncio.run(get("tok-123_x"))
+    assert (r.status_code, r.text, r.headers["content-type"].split(";")[0]) == (200, "tok-123_x", "text/plain")
+    assert asyncio.run(get("")).status_code == 404
