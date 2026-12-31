@@ -59,18 +59,24 @@ JOB_ID = re.compile(r"[0-9a-f]{8,64}")
 logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 INSTRUCTIONS = """\
-olign times recorded English speech: every word (and on request every phone),
+olign times recorded speech in English, Spanish or Japanese: every word (and on request every phone),
 in seconds, with a 0-100 alignment confidence per word, plus the pauses and the
 phrases between them. Call align with the recording (and its transcript if you
 have one); a long recording comes back as "running" with a job_id, which get_alignment
 fetches later. Times are seconds from the start of the file."""
 
 ALIGN_DOC = """\
-Time every word and phone of a recording of English speech (US or UK) with
-olign's forced aligner. Returns where each word starts and ends in seconds,
+Time every word and phone of a recording of speech in English (US or UK),
+Spanish or Japanese with olign's forced aligner. Returns where each word starts and ends in seconds,
 a 0-100 alignment confidence per word (low means worth a second look; it is
 not a pronunciation grade), and the pauses and phrases. Send the transcript
-when you have one; without it olign transcribes the audio first.
+when you have one; without it olign transcribes the audio first (English only).
+
+Spanish and Japanese (language "es" or "ja") need the transcript and a recording
+of at most 5 minutes. Japanese text needs no spaces; write its numbers in kanji.
+Their phones use each language's own symbols, and their scores run lower than
+English ones, so don't reuse a threshold chosen on English. olign does not check
+the language: name the one spoken, or the times come back wrong.
 
 Billed to the caller's olign account per second of audio, at least 10 s per
 recording; timestamps="phone" costs twice as much. Sending the same recording
@@ -88,12 +94,15 @@ result in parts; each call can ask for a different part."""
 
 Transcript = Annotated[str | None, Field(description=(
     "What is said, as plain text written normally (casing, punctuation and numbers are fine). "
-    "Leave out to have olign transcribe the audio itself."))]
+    "Leave out to have olign transcribe the audio itself (English only)."))]
 TranscriptURL = Annotated[str | None, Field(description=(
     "https URL of the transcript as UTF-8 plain text, instead of transcript, for long ones."))]
 Untranscribed = Annotated[bool, Field(description=(
     "true to also align speech the transcript leaves out (fillers, repeated words); those words "
-    "come back with untranscribed: true. Plain-text transcripts only."))]
+    "come back with untranscribed: true. English, plain-text transcripts only."))]
+Language = Annotated[Literal["en", "es", "ja"], Field(description=(
+    "The language spoken: en (US or UK English), es (Spanish) or ja (Japanese). es and ja need the "
+    "transcript and a recording of at most 5 minutes."))]
 WordEdges = Annotated[Literal["phonetic", "audible"], Field(description=(
     "phonetic: times words as phoneticians do; the silent closure before a word that starts with "
     "p t k b d g belongs to that word. audible: times words as a listener hears them, for dubbing "
@@ -104,8 +113,9 @@ WaitS = Annotated[int, Field(ge=0, le=MAX_WAIT_S, description=(
 Detail = Annotated[Literal["summary", "words", "phones"] | None, Field(description=(
     "summary: counts, the span of speech and the five lowest-scored words. words: also every word "
     "with begin, end and score, the pauses and the phrases. phones: words with their phones "
-    "(lower-case ARPAbet), for a job aligned with timestamps=\"phone\". Default: phones for such a job, "
-    "words otherwise. For a long recording use from_s and to_s."))]
+    "(lower-case ARPAbet for English, the language's own symbols for es and ja), for a job aligned "
+    "with timestamps=\"phone\". Default: phones for such a job, words otherwise. For a long recording "
+    "use from_s and to_s."))]
 FromS = Annotated[float | None, Field(description=(
     "Return only words that end after this time (seconds); each word then carries i, its index "
     "in the full word list, which phrases refer to."))]
@@ -301,13 +311,17 @@ def _reply(job: dict[str, Any], detail: str | None, from_s: float | None, to_s: 
 
 
 async def _align(ctx: Context, *, audio_url: str | None, audio_path: str | None, transcript: str | None,
-                 transcript_url: str | None, align_untranscribed: bool, word_edges: str, timestamps: str,
-                 wait_s: int, detail: str | None, from_s: float | None, to_s: float | None, out_path: str | None,
-                 local: bool) -> dict[str, Any]:
+                 transcript_url: str | None, language: str, align_untranscribed: bool, word_edges: str,
+                 timestamps: str, wait_s: int, detail: str | None, from_s: float | None, to_s: float | None,
+                 out_path: str | None, local: bool) -> dict[str, Any]:
     if (audio_url is None) == (audio_path is None):
         raise ToolError("give the recording as audio_url" + (" or audio_path, not both" if local else ""))
     if transcript is not None and transcript_url is not None:
         raise ToolError("give the transcript as transcript or transcript_url, not both")
+    if language != "en" and transcript is None and transcript_url is None:
+        raise ToolError(f"language {language} needs the transcript: olign transcribes English only")
+    if language != "en" and align_untranscribed:
+        raise ToolError("align_untranscribed is for English only")
     key = _key(ctx)
     await _check_key(key)
     if transcript_url is not None:
@@ -334,7 +348,9 @@ async def _align(ctx: Context, *, audio_url: str | None, audio_path: str | None,
             h = hashlib.sha256()
             for chunk in iter(lambda: audio.read(1 << 20), b""):
                 h.update(chunk)
-            for part in (transcript or "", word_edges, str(align_untranscribed), timestamps):
+            # English hashes as before 0.3.0, so an English ticket from before still matches.
+            for part in (transcript or "", word_edges, str(align_untranscribed), timestamps,
+                         *([language] if language != "en" else [])):
                 h.update(b"\0" + part.encode())
             ticket = _dir(key) / f"submit-{h.hexdigest()[:32]}.json"
             # ponytail: two identical calls at the same instant can both submit; lock per ticket if that matters.
@@ -350,6 +366,8 @@ async def _align(ctx: Context, *, audio_url: str | None, audio_path: str | None,
             if not reused:
                 audio.seek(0)
                 data = {"word_edges": word_edges, "timestamps": timestamps}
+                if language != "en":  # an English request stays as it was before language existed
+                    data["language"] = language
                 if align_untranscribed:
                     data["align_untranscribed"] = "1"
                 files: dict[str, Any] = {"audio": (name, audio)}
@@ -391,12 +409,13 @@ def build(local: bool, signin: oauth.Provider | None = None, resource: str = "")
                             "100 MB and 3 hours."))] = None,
                         audio_url: Annotated[str | None, Field(description=(
                             "https URL of the recording, instead of audio_path."))] = None,
-                        transcript: Transcript = None, transcript_url: TranscriptURL = None,
+                        transcript: Transcript = None, transcript_url: TranscriptURL = None, language: Language = "en",
                         align_untranscribed: Untranscribed = False, word_edges: WordEdges = "phonetic",
                         timestamps: Timestamps = "word", wait_s: WaitS = 45, detail: Detail = None,
                         from_s: FromS = None, to_s: ToS = None, out_path: OutPath = None) -> dict[str, Any]:
             return await _align(ctx, audio_url=audio_url, audio_path=audio_path, transcript=transcript,
-                                transcript_url=transcript_url, align_untranscribed=align_untranscribed,
+                                transcript_url=transcript_url, language=language,
+                                align_untranscribed=align_untranscribed,
                                 word_edges=word_edges, timestamps=timestamps, wait_s=wait_s, detail=detail,
                                 from_s=from_s, to_s=to_s, out_path=out_path, local=True)
 
@@ -414,12 +433,13 @@ def build(local: bool, signin: oauth.Provider | None = None, resource: str = "")
                         audio_url: Annotated[str, Field(description=(
                             "https URL of the recording: any common audio format, at most 100 MB and "
                             "3 hours. Downloaded once to send to olign, and not kept."))],
-                        transcript: Transcript = None, transcript_url: TranscriptURL = None,
+                        transcript: Transcript = None, transcript_url: TranscriptURL = None, language: Language = "en",
                         align_untranscribed: Untranscribed = False, word_edges: WordEdges = "phonetic",
                         timestamps: Timestamps = "word", wait_s: WaitS = 45, detail: Detail = None,
                         from_s: FromS = None, to_s: ToS = None) -> dict[str, Any]:
             return await _align(ctx, audio_url=audio_url, audio_path=None, transcript=transcript,
-                                transcript_url=transcript_url, align_untranscribed=align_untranscribed,
+                                transcript_url=transcript_url, language=language,
+                                align_untranscribed=align_untranscribed,
                                 word_edges=word_edges, timestamps=timestamps, wait_s=wait_s, detail=detail,
                                 from_s=from_s, to_s=to_s, out_path=None, local=False)
 

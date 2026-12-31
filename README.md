@@ -1,8 +1,8 @@
 # olign-mcp
 
 An MCP server for **olign**, Olewave's speech recognition and forced alignment API
-for English. It lets an AI agent transcribe a recording and time every word and phone,
-or time a transcript it already has. It works with the Claude API,
+for English, Spanish and Japanese. It lets an AI agent time every word and phone of a
+recording, from a transcript it already has or, in English, from olign's own transcription. It works with the Claude API,
 Claude Code, claude.ai, Claude Desktop, ChatGPT, the OpenAI Responses API, Codex,
 LiveKit Agents, and any other client that speaks the Model Context Protocol.
 
@@ -20,7 +20,7 @@ This server wraps those two calls as two MCP tools.
 
 | Tool | What it does |
 |---|---|
-| `align` | Submits a recording by `audio_url` (https, public hosts only), or by `audio_path` in local mode, with an optional transcript (`transcript` or `transcript_url`) and the API's options (`align_untranscribed`, `word_edges`, `timestamps`: `phone` for phones too, at twice the price). It waits up to `wait_s` seconds (at most 90) and returns the words, pauses and phrases, or `running` with a `job_id` and `retry_after_s`. |
+| `align` | Submits a recording by `audio_url` (https, public hosts only), or by `audio_path` in local mode, with an optional transcript (`transcript` or `transcript_url`) and the API's options (`language`, `align_untranscribed`, `word_edges`, `timestamps`: `phone` for phones too, at twice the price). `language` is `en` (the default), `es` or `ja`. Spanish and Japanese need the transcript and at most 5 minutes of audio, and `align_untranscribed` is English only. It waits up to `wait_s` seconds (at most 90) and returns the words, pauses and phrases, or `running` with a `job_id` and `retry_after_s`. |
 | `get_alignment` | Fetches a job by id, and waits up to `wait_s` for it if it is still running. Free. `detail` (`summary`, `words`, or `phones` for a job aligned with `timestamps="phone"`, which is then the default) and a time window (`from_s`, `to_s`) keep a long result small enough for a model's context. |
 
 The caller's olign API key (`gvk_…`, made under **Profile → API keys** at

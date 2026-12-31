@@ -1,17 +1,17 @@
 ---
 name: word-timestamps
-description: Time the words in a recording of English speech with Olign. Use when the user wants to know when words are spoken, wants subtitles or captions timed, asks where a speaker paused or hesitated, needs phone timings, or wants to find a moment in a long recording. Covers sending the recording, reading the reply, long recordings and common recipes.
+description: Time the words in a recording of English, Spanish or Japanese speech with Olign. Use when the user wants to know when words are spoken, wants subtitles or captions timed, asks where a speaker paused or hesitated, needs phone timings, or wants to find a moment in a long recording. Covers sending the recording, reading the reply, long recordings and common recipes.
 ---
 
 # Word timestamps with Olign
 
-Olign times every word of a recording of English speech, US or UK. It returns when each word starts and ends in seconds, a 0 to 100 confidence score for each word's timing, the pauses and the phrases between them. Phone timings come on request.
+Olign times every word of a recording of speech in English (US or UK), Spanish or Japanese. It returns when each word starts and ends in seconds, a 0 to 100 confidence score for each word's timing, the pauses and the phrases between them. Phone timings come on request.
 
 ## Before you call align
 
 - **The recording must be at a public https URL.** Any common audio format works, up to 100 MB and 3 hours. The server downloads it once and does not keep it. If the user only has a local file, ask them for a link they can share. Don't invent one.
-- **Send the transcript when there is one.** Olign then places exactly those words in the audio. Without a transcript, Olign transcribes the recording first. For a long transcript, pass `transcript_url` instead.
-- **Check the language.** Olign handles English only. If the recording is in another language, tell the user before calling.
+- **Send the transcript when there is one.** Olign then places exactly those words in the audio. Without a transcript, Olign transcribes an English recording first. For a long transcript, pass `transcript_url` instead.
+- **Set the language.** Pass `language: "es"` for Spanish or `"ja"` for Japanese. English is the default. Olign does not check the language, so a wrong one gives wrong times. Spanish and Japanese need the transcript, and the recording can be at most 5 minutes. Write Japanese without spaces and its numbers in kanji. For any other language, tell the user Olign doesn't handle it before calling.
 - **Each call is billed** to the user's Olign account by the second of audio, at least 10 seconds per recording. Sending the same recording with the same options again within 24 hours returns the first job and is not billed twice. If the user says the recording is long, mention that it is billed by its length.
 
 ## Options worth choosing
@@ -20,7 +20,7 @@ Olign times every word of a recording of English speech, US or UK. It returns wh
 |---|---|
 | `timestamps: "phone"` | The user needs the timing of individual sounds, such as for pronunciation or phonetics work. It costs twice a word job, so ask for it only then. |
 | `word_edges: "audible"` | Subtitles, captions or dubbing on a clean recording. Words are timed as a listener hears them, and silences and breaths stay outside them. In noise or music it changes little. |
-| `align_untranscribed: true` | The transcript is a script, but the speaker added fillers or repeated words. Those words come back marked `untranscribed`. |
+| `align_untranscribed: true` | The transcript is a script, but the speaker added fillers or repeated words. Those words come back marked `untranscribed`. English only. |
 | `detail: "summary"` | You only need the overview first: word count, the span of speech and the five lowest-scored words. |
 
 ## Reading the reply
@@ -29,7 +29,7 @@ Olign times every word of a recording of English speech, US or UK. It returns wh
 - `result.words` lists each word with `begin`, `end` and `score`.
 - `result.pauses` lists the silences, each with `begin` and `end`.
 - `result.phrases` lists the stretches between pauses. Each has `begin`, `end` and `words`, the indexes of its first and last word.
-- **The score is timing confidence, not a pronunciation grade.** A low score means the time is worth a second look. Never present it as how well the speaker spoke.
+- **The score is timing confidence, not a pronunciation grade.** A low score means the time is worth a second look. Never present it as how well the speaker spoke. Spanish and Japanese scores run lower than English ones, so compare words within one recording.
 
 ## Long recordings
 

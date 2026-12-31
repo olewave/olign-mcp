@@ -105,6 +105,7 @@ def test_tool_schemas():
     assert {"audio_path", "out_path"} <= set(local["align"].input_schema["properties"])
     assert remote["get_alignment"].annotations.read_only_hint is True
     assert remote["align"].annotations.read_only_hint is False
+    assert remote["align"].input_schema["properties"]["language"]["enum"] == ["en", "es", "ja"]
 
 
 def test_align_short_clip(gw, clip):
@@ -156,6 +157,20 @@ def test_same_upload_twice_is_one_job(gw, clip):
     other = ok(call("align", {"audio_path": clip, "transcript": "t", "word_edges": "audible"}))
     assert len(gw.posts) == 2 and again["job_id"] == first["job_id"] and again["reused"]
     assert other["job_id"] != first["job_id"]
+
+
+def test_spanish_and_japanese(gw, clip):
+    """es and ja go to v1 as language; English sends no language field, as before 0.3.0.
+    What v1 would refuse (no transcript, align_untranscribed) fails before anything is uploaded."""
+    ok(call("align", {"audio_path": clip, "transcript": "hola", "language": "es"}))
+    assert b'name="language"\r\n\r\nes' in gw.posts[0]
+    out = ok(call("align", {"audio_path": clip, "transcript": "hola"}))  # same audio, English: a new job
+    assert len(gw.posts) == 2 and "reused" not in out and b'name="language"' not in gw.posts[1]
+    for args, why in (({"language": "ja"}, "needs the transcript"),
+                      ({"language": "es", "transcript": "t", "align_untranscribed": True}, "English only")):
+        r = call("align", {"audio_path": clip, **args})
+        assert r.is_error and why in r.content[0].text
+    assert len(gw.posts) == 2
 
 
 def test_running_then_done(gw, tmp_path):
