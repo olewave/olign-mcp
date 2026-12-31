@@ -1,14 +1,14 @@
 {
   "name": "olign",
   "displayName": "Olign",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Word and phone timestamps for English, Spanish and Japanese speech. Claude sends a recording and its transcript (optional for English) to Olewave's Olign API and gets back when each word starts and ends, a confidence score for each time, the pauses and the phrases.",
   "author": {
     "name": "Olewave, LLC",
     "email": "info@olewave.com",
     "url": "https://www.olewave.com"
   },
-  "homepage": "https://developers.olewave.com/docs/mcp/",
+  "homepage": "https://developers.olewave.com/olign/mcp/",
   "repository": "https://github.com/olewave/olign-mcp",
   "license": "Apache-2.0",
   "keywords": [
@@ -22,7 +22,7 @@
     "audio"
   ],
   "icon": "./logo.png",
-  "documentationUrl": "https://developers.olewave.com/docs/mcp/",
+  "documentationUrl": "https://developers.olewave.com/olign/mcp/",
   "supportUrl": "https://developers.olewave.com/help/contact/",
   "privacyPolicyUrl": "https://developers.olewave.com/help/privacy/",
   "termsOfServiceUrl": "https://www.olewave.com/en/olign/terms"

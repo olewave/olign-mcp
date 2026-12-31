@@ -24,6 +24,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 import time
 from importlib.metadata import version
 from pathlib import Path
@@ -52,6 +53,7 @@ MAX_TRANSCRIPT = 2 * 1024**2
 # Claude Code cuts a tool result at 25,000 tokens; 60,000 characters is about 15,000.
 MAX_REPLY = int(os.environ.get("OLIGN_MCP_MAX_REPLY_CHARS", "60000"))
 KEEP_S = 24 * 3600  # as long as v1 keeps a job
+SWEEP_S = 600  # the remote server also sweeps this often, so nothing kept reaches KEEP_S
 MAX_WAIT_S = 90  # Cloudflare cuts a request that stays silent for 100 s
 FINAL = ("done", "failed")
 JOB_ID = re.compile(r"[0-9a-f]{8,64}")
@@ -206,14 +208,26 @@ async def _fetch(url: str, cap: int, what: str, into: IO[bytes]) -> str:
     raise ToolError(f"{what}: too many redirects")
 
 
-def _dir(key: str) -> Path:
-    """This key's own cache directory, so one caller never sees another's jobs."""
-    # Every key's files, so a key that stops calling loses its results after 24 h too.
-    # ponytail: one scan per call; a timed sweep if the cache grows to many thousand files.
+def _sweep() -> None:
+    """Delete every key's results and tickets before they are 24 h old, so a key that stops
+    calling loses them on time too. Runs at each call and, in the remote server, every SWEEP_S."""
+    # ponytail: a full scan each time; index by age if the cache grows to many thousand files.
     for f in CACHE.glob("*/*.json"):
         with contextlib.suppress(FileNotFoundError):
-            if time.time() - f.stat().st_mtime > KEEP_S:
+            if time.time() - f.stat().st_mtime > KEEP_S - SWEEP_S:
                 f.unlink()
+
+
+def _sweep_forever() -> None:
+    while True:
+        time.sleep(SWEEP_S)
+        with contextlib.suppress(OSError):  # a full disk or a vanished dir must not end the loop
+            _sweep()
+
+
+def _dir(key: str) -> Path:
+    """This key's own cache directory, so one caller never sees another's jobs."""
+    _sweep()
     d = CACHE / hashlib.sha256(key.encode()).hexdigest()[:32]
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     return d
@@ -481,6 +495,7 @@ def http_app():
     )
     if signin:
         app.router.routes.extend(signin.routes())
+    threading.Thread(target=_sweep_forever, name="cache-sweep", daemon=True).start()
     return app
 
 

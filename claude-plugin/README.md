@@ -24,4 +24,4 @@ The plugin runs nothing on your computer.
 
 ## Support
 
-Email info@olewave.com. The server's documentation is at [developers.olewave.com/docs/mcp](https://developers.olewave.com/docs/mcp/), and its source is in this repository.
+Email info@olewave.com. The server's documentation is at [developers.olewave.com/olign/mcp](https://developers.olewave.com/olign/mcp/), and its source is in this repository.

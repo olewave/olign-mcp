@@ -294,12 +294,15 @@ def test_chat_app_signin(gw, monkeypatch):
 
 
 def test_old_results_go_for_every_key(gw):
-    """A result older than 24 h is deleted even if its own key never calls again."""
+    """Another key's results go before they are 24 h old, even if that key never calls again:
+    within one sweep interval of 24 h counts, since the timed sweep may come only that late."""
     import os
     other = server.CACHE / ("0" * 32)
     other.mkdir(parents=True)
-    old, new = other / "old.json", other / "new.json"
-    old.write_text("{}"); new.write_text("{}")
+    old, nearly, new = other / "old.json", other / "nearly.json", other / "new.json"
+    for f in (old, nearly, new):
+        f.write_text("{}")
     os.utime(old, (server.time.time() - server.KEEP_S - 60,) * 2)
+    os.utime(nearly, (server.time.time() - server.KEEP_S + server.SWEEP_S - 60,) * 2)
     server._dir(KEY)
-    assert not old.exists() and new.exists()
+    assert not old.exists() and not nearly.exists() and new.exists()
